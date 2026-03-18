@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DMSc Critical Care: Trauma Simulation</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root {
+            --primary: #003366; /* University Blue */
+            --secondary: #c8102e; /* Emergency Red */
+            --success: #27ae60;
+            --light: #f8f9fa;
+            --dark: #2c3e50;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #e9ecef; margin: 0; padding: 20px; display: flex; justify-content: center; }
+        #app-container { width: 100%; max-width: 900px; background: white; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); overflow: hidden; min-height: 600px; display: flex; flex-direction: column; }
+        header { background: var(--primary); color: white; padding: 20px; text-align: center; }
+        .content { padding: 30px; flex-grow: 1; }
+        .patient-data { background: #f1f4f9; border-left: 5px solid var(--primary); padding: 15px; margin-bottom: 20px; font-size: 0.95rem; }
+        .question-box { margin-top: 20px; font-weight: bold; font-size: 1.1rem; color: var(--dark); }
+        .options-container { margin-top: 20px; display: grid; gap: 10px; }
+        button { padding: 12px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 1rem; transition: 0.3s; background: #dee2e6; color: var(--dark); }
+        button:hover { background: #ced4da; }
+        .btn-next { background: var(--success); color: white; font-weight: bold; }
+        .btn-primary { background: var(--primary); color: white; }
+        .feedback { margin-top: 20px; padding: 15px; border-radius: 8px; display: none; }
+        .feedback.incorrect { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .feedback.correct { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        nav { padding: 20px; background: #f8f9fa; border-top: 1px solid #dee2e6; display: flex; justify-content: space-between; }
+        .hidden { display: none; }
+        ul.objectives { line-height: 1.8; }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <header>
+        <h2 id="screen-title">Trauma & Critical Care Simulation</h2>
+    </header>
+
+    <div id="screen-content" class="content">
+        </div>
+
+    <nav id="nav-bar">
+        <button onclick="goToScreen('home')">Home</button>
+        <div id="nav-right">
+            <button id="back-btn" onclick="goBack()" class="hidden">Back</button>
+            <button id="next-btn" onclick="goNext()" class="hidden">Next</button>
+        </div>
+    </nav>
+</div>
+
+<script>
+    // DATA FROM THE PROVIDED OUTLINE [cite: 1-18, 543]
+    const simulationData = {
+        objectives: [
+            "Analyze the primary survey (ABCDE) to prioritize interventions in a hemodynamically stable but high-risk trauma patient.",
+            "Evaluate clinical and diagnostic findings (FAST, CT, Physical Exam) to differentiate between stable blunt trauma and surgical emergencies.",
+            "Formulate an evidence-based management plan for multi-system trauma, including operative vs. non-operative pathways."
+        ],
+        parts: [
+            {
+                id: 1,
+                title: "Part 1: Initial Arrival",
+                scenario: "A 34-year-old male is brought to the trauma bay after a high-speed MVC. Unrestrained backseat passenger. Somnolent but arousable. C/o pain 'everywhere' and SOB [cite: 1-4].",
+                vitals: "BP: 132/84 | HR: 108 | RR: 24 | SpO2: 95% on 4L NC | Temp: 36.4°C. Abrasions to face, abdominal bruising, crepitus on right chest[cite: 5].",
+                question: "What is the best first step in the management of this patient? [cite: 5]",
+                options: [
+                    { text: "A. Send the patient directly to CT", correct: false, feedback: "Incorrect. CT is for stable patients only after the primary survey." },
+                    { text: "B. Begin the trauma primary survey", correct: true, feedback: "Correct! Every trauma patient requires a systematic primary survey (ABCDE) first[cite: 7]." },
+                    { text: "C. Order trauma labs and wait for results", correct: false, feedback: "Incorrect. Waiting on labs delays recognition of life-threatening injuries[cite: 16]." },
+                    { text: "D. Perform a complete head-to-toe physical exam", correct: false, feedback: "Incorrect. The systematic ABCDE approach must precede the secondary survey[cite: 7]." }
+                ]
+            },
+            // ... Logic for Parts 2-12 would follow this same structure ...
+            {
+                id: 13,
+                title: "Final Management",
+                scenario: "Active retroperitoneal hemorrhage on CT, worsening abdominal exam, concern for mesenteric injury.",
+                vitals: "Patient is deteriorating clinically.",
+                question: "What is the definitive management plan?",
+                options: [
+                    { text: "A. ICU observation with serial CBCs", correct: false, feedback: "Incorrect. Evidence of active hemorrhage and worsening exam requires intervention." },
+                    { text: "B. Interventional radiology for embolization", correct: false, feedback: "Incorrect. While IR has a role, worsening exam and concern for bowel injury makes surgery more appropriate." },
+                    { text: "C. Operating room for abdominal exploration", correct: true, feedback: "Correct! These findings support operative exploration over observation." },
+                    { text: "D. Recheck a STAT CBC now", correct: false, feedback: "Incorrect. Clinical findings and imaging drive management, not lagging hemoglobin values." }
+                ]
+            }
+        ]
+    };
+
+    let currentStep = -1; // -1 is Objectives screen
+
+    function renderScreen() {
+        const container = document.getElementById('screen-content');
+        const nextBtn = document.getElementById('next-btn');
+        const backBtn = document.getElementById('back-btn');
+        
+        if (currentStep === -1) {
+            // OBJECTIVES SCREEN
+            document.getElementById('screen-title').innerText = "Course Objectives";
+            container.innerHTML = `
+                <h3>Learning Outcomes</h3>
+                <p>Upon completion of this simulation, the learner will be able to:</p>
+                <ul class="objectives">
+                    ${simulationData.objectives.map(obj => `<li>${obj}</li>`).join('')}
+                </ul>
+                <div style="text-align:center; margin-top:30px;">
+                    <button class="btn-primary" onclick="currentStep=0; renderScreen();">Start Simulation</button>
+                </div>
+            `;
+            backBtn.classList.add('hidden');
+            nextBtn.classList.add('hidden');
+        } else if (currentStep < simulationData.parts.length) {
+            // SCENARIO SCREENS
+            const data = simulationData.parts[currentStep];
+            document.getElementById('screen-title').innerText = data.title;
+            container.innerHTML = `
+                <div class="patient-data">
+                    <strong>Patient Presentation:</strong><br>${data.scenario}<br><br>
+                    <strong>Clinical Findings:</strong><br>${data.vitals}
+                </div>
+                <div class="question-box">${data.question}</div>
+                <div class="options-container" id="options">
+                    ${data.options.map((opt, i) => `<button onclick="checkAnswer(${i})">${opt.text}</button>`).join('')}
+                </div>
+                <div id="feedback-area" class="feedback"></div>
+            `;
+            backBtn.classList.remove('hidden');
+            nextBtn.classList.add('hidden');
+        } else {
+            // COMPLETION SCREEN
+            document.getElementById('screen-title').innerText = "Simulation Complete";
+            container.innerHTML = `
+                <div style="text-align:center;">
+                    <h3>Congratulations!</h3>
+                    <p>You have successfully managed the trauma patient.</p>
+                    <input type="text" id="studentName" placeholder="Enter Your Name" style="padding:10px; width:250px;"><br><br>
+                    <button class="btn-primary" onclick="generateCertificate()">Download Certificate</button>
+                </div>
+            `;
+            nextBtn.classList.add('hidden');
+        }
+    }
+
+    function checkAnswer(index) {
+        const data = simulationData.parts[currentStep];
+        const feedbackArea = document.getElementById('feedback-area');
+        const nextBtn = document.getElementById('next-btn');
+        const optButtons = document.querySelectorAll('.options-container button');
+
+        optButtons.forEach(btn => btn.disabled = true);
+
+        if (data.options[index].correct) {
+            feedbackArea.className = "feedback correct";
+            feedbackArea.innerHTML = `<strong>Correct!</strong><br>${data.options[index].feedback}`;
+            feedbackArea.style.display = "block";
+            nextBtn.classList.remove('hidden');
+        } else {
+            feedbackArea.className = "feedback incorrect";
+            feedbackArea.innerHTML = `<strong>Incorrect.</strong><br>${data.options[index].feedback}<br><br>
+            <button onclick="resetQuestion()">Try Again</button>`;
+            feedbackArea.style.display = "block";
+        }
+    }
+
+    function resetQuestion() {
+        renderScreen();
+    }
+
+    function goNext() {
+        currentStep++;
+        renderScreen();
+    }
+
+    function goBack() {
+        if (currentStep > -1) currentStep--;
+        renderScreen();
+    }
+
+    function goToScreen(type) {
+        if (type === 'home') currentStep = -1;
+        renderScreen();
+    }
+
+    function generateCertificate() {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'landscape' });
+        const name = document.getElementById('studentName').value || "Learner";
+        
+        doc.setFillColor(0, 51, 102);
+        doc.rect(0, 0, 300, 40, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(22);
+        doc.text("CERTIFICATE OF COMPLETION", 150, 25, { align: 'center' });
+        
+        doc.setTextColor(0, 0, 0);
+        doc.setFontSize(16);
+        doc.text("This is to certify that", 150, 70, { align: 'center' });
+        doc.setFontSize(28);
+        doc.text(name, 150, 95, { align: 'center' });
+        doc.setFontSize(16);
+        doc.text("has successfully completed the", 150, 120, { align: 'center' });
+        doc.setFontSize(20);
+        doc.text("Critical Care Trauma Simulation", 150, 140, { align: 'center' });
+        doc.setFontSize(12);
+        doc.text("Date: " + new Date().toLocaleDateString(), 150, 170, { align: 'center' });
+        
+        doc.save("Trauma_Certificate.pdf");
+    }
+
+    // Initial Load
+    renderScreen();
+</script>
+
+</body>
+</html>
